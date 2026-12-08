@@ -1,0 +1,62 @@
+---
+- name: Deploy URL shortener
+  hosts: webservers
+  become: true
+  vars:
+    repo_url: https://github.com/Ultra2263/F26-devops-final.git
+    repo_branch: master
+    app_dir: /opt/url-shortener
+    image_name: url-shortener
+    container_name: url-shortener
+    app_port: 3000
+    base_url: "http://{{ ansible_host }}:{{ app_port }}"
+
+  tasks:
+    - name: Install Git, Docker, Docker SDK
+      ansible.builtin.apt:
+        name:
+          - git
+          - docker.io
+          - python3-docker
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Verify Docker
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Clone/update repo
+      ansible.builtin.git:
+        repo: "{{ repo_url }}"
+        dest: "{{ app_dir }}"
+        version: "{{ repo_branch }}"
+        update: true
+        force: true
+
+    - name: Build Docker
+      community.docker.docker_image:
+        name: "{{ image_name }}"
+        tag: latest
+        source: build
+        build:
+          path: "{{ app_dir }}"
+        force_source: true
+
+    - name: Run container
+      community.docker.docker_container:
+        name: "{{ container_name }}"
+        image: "{{ image_name }}:latest"
+        state: started
+        restart_policy: unless-stopped
+        published_ports:
+          - "{{ app_port }}:3000"
+        env:
+          BASE_URL: "{{ base_url }}"
+
+    - name: Wait
+      ansible.builtin.wait_for:
+        port: "{{ app_port }}"
+        timeout: 30
